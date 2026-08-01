@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Kalachitra Films — Funding Tracker</title>
 <link rel="icon" href="assets/logo.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,6 +11,23 @@
 <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js" crossorigin></script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
+  import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+  const firebaseConfig = {
+    apiKey: "AIzaSyCyRI9ZbOg6x7wr1qmZ8m2QyNHY9DDrFhM",
+    authDomain: "kalachitra-films-finance-map.firebaseapp.com",
+    projectId: "kalachitra-films-finance-map",
+    storageBucket: "kalachitra-films-finance-map.firebasestorage.app",
+    messagingSenderId: "370005015801",
+    appId: "1:370005015801:web:6246501a44bf4fd81ef628",
+    measurementId: "G-TV9FKM6R8D"
+  };
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  window.__kfFirestore = { db, doc, getDoc, setDoc };
+  window.dispatchEvent(new Event("kf-firebase-ready"));
+</script>
 <style>
   @font-face {
     font-family: 'Impact';
@@ -74,6 +91,22 @@ function readLS(key){
 }
 function writeLS(key, value){
   try{ localStorage.setItem(key, JSON.stringify(value)); return true; }catch(e){ return false; }
+}
+
+function waitForFirebase(){
+  return new Promise((resolve)=>{
+    if(window.__kfFirestore) return resolve(window.__kfFirestore);
+    window.addEventListener("kf-firebase-ready", ()=>resolve(window.__kfFirestore), { once:true });
+  });
+}
+async function getCloudDoc(name){
+  const { db, doc, getDoc } = await waitForFirebase();
+  const snap = await getDoc(doc(db, "kalachitra", name));
+  return snap.exists() ? snap.data() : {};
+}
+async function setCloudDoc(name, value){
+  const { db, doc, setDoc } = await waitForFirebase();
+  await setDoc(doc(db, "kalachitra", name), value);
 }
 
 // ---- minimal dependency-free icon set ----
@@ -226,29 +259,29 @@ function AuthScreen({ users, onAuth, error, setError }){
 
 function Header({ session, onLogout, view, setView }){
   return (
-    <div className="border-b sticky top-0 z-10" style={{ borderColor:"#24221C", background:INK }}>
-      <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between">
-        <button onClick={()=>setView({ screen:"dashboard" })} className="flex items-center gap-2">
-          <Logo size={36} />
-          <span className="kf-display" style={{ color:PARCH, fontSize:18, letterSpacing:"0.05em" }}>KALACHITRA FILMS</span>
+    <div className="border-b sticky top-0 z-10" style={{ borderColor:"#24221C", background:INK, paddingTop:"env(safe-area-inset-top)" }}>
+      <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+        <button onClick={()=>setView({ screen:"dashboard" })} className="flex items-center gap-2 shrink-0">
+          <Logo size={32} />
+          <span className="kf-display hidden sm:inline" style={{ color:PARCH, fontSize:18, letterSpacing:"0.05em" }}>KALACHITRA FILMS</span>
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2 flex-wrap justify-end">
           {session.role==="admin" && (
-            <button onClick={()=>setView({ screen:"admin" })} className="kf-body text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded"
+            <button onClick={()=>setView({ screen:"admin" })} className="kf-body text-xs flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded"
               style={{ color: view.screen==="admin"?INK:STONE, background: view.screen==="admin"?GOLD:"transparent" }}>
-              <Icon name="users" size={14}/> Accounts
+              <Icon name="users" size={14}/> <span className="hidden md:inline">Accounts</span>
             </button>
           )}
-          <button onClick={()=>setView({ screen:"dashboard" })} className="kf-body text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded"
+          <button onClick={()=>setView({ screen:"dashboard" })} className="kf-body text-xs flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded"
             style={{ color: view.screen==="dashboard"?INK:STONE, background: view.screen==="dashboard"?GOLD:"transparent" }}>
-            <Icon name="grid" size={14}/> Plans
+            <Icon name="grid" size={14}/> <span className="hidden md:inline">Plans</span>
           </button>
-          <button onClick={()=>setView({ screen:"table" })} className="kf-body text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded"
+          <button onClick={()=>setView({ screen:"table" })} className="kf-body text-xs flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded"
             style={{ color: view.screen==="table"?INK:STONE, background: view.screen==="table"?GOLD:"transparent" }}>
-            <Icon name="table" size={14}/> Table View
+            <Icon name="table" size={14}/> <span className="hidden md:inline">Table View</span>
           </button>
-          <div className="w-px h-5 mx-1" style={{ background:"#2C2A24" }} />
-          <span className="kf-body text-xs flex items-center gap-1" style={{ color:STONE }}>
+          <div className="w-px h-5 mx-1 hidden sm:block" style={{ background:"#2C2A24" }} />
+          <span className="kf-body text-xs items-center gap-1 hidden lg:flex" style={{ color:STONE }}>
             <Icon name="user" size={13}/> {session.displayName || session.username}
           </span>
           <button onClick={onLogout} className="p-1.5 rounded" style={{ color:STONE }} title="Log out"><Icon name="logout" size={15}/></button>
@@ -296,10 +329,10 @@ function Dashboard({ plans, updatePlans, setView }){
   function deletePlan(id){ const next={...plans}; delete next[id]; updatePlans(next); }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
+    <div className="max-w-5xl mx-auto px-3 sm:px-4 py-6 sm:py-8">
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <div>
-          <h1 className="kf-display" style={{ color:PARCH, fontSize:30, letterSpacing:"0.04em" }}>FUNDING PLANS</h1>
+          <h1 className="kf-display" style={{ color:PARCH, fontSize:"clamp(22px,4.5vw,30px)", letterSpacing:"0.04em" }}>FUNDING PLANS</h1>
           <p className="kf-body text-sm mt-1" style={{ color:STONE }}>Every route you're pursuing to finance the next production.</p>
         </div>
         <button onClick={()=>setAdding(true)} className="kf-display text-sm flex items-center gap-1.5 px-3 py-2 rounded" style={{ background:GOLD, color:INK, letterSpacing:"0.05em" }}>
@@ -539,11 +572,11 @@ function PlanDetail({ plan, updatePlan, setView }){
   function deleteSection(sid){ updatePlan({ ...plan, sections:plan.sections.filter(s=>s.id!==sid) }); }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="max-w-3xl mx-auto px-3 sm:px-4 py-6 sm:py-8">
       <button onClick={()=>setView({ screen:"dashboard" })} className="kf-body text-xs flex items-center gap-1.5 mb-5" style={{ color:STONE }}>
         <Icon name="arrowLeft" size={14}/> All plans
       </button>
-      <EditableText value={plan.headline} onSave={v=>updatePlan({ ...plan, headline:v })} placeholder="Untitled plan" className="kf-display" style={{ color:PARCH, fontSize:28, letterSpacing:"0.03em" }} />
+      <EditableText value={plan.headline} onSave={v=>updatePlan({ ...plan, headline:v })} placeholder="Untitled plan" className="kf-display" style={{ color:PARCH, fontSize:"clamp(20px,4.5vw,28px)", letterSpacing:"0.03em" }} />
       <EditableText value={plan.description} onSave={v=>updatePlan({ ...plan, description:v })} placeholder="Add a description for this plan…" tag="textarea" className="kf-body mt-2" style={{ color:STONE, fontSize:13.5 }} />
       <div className="kf-sprocket h-1.5 my-6 rounded" />
       <div className="flex flex-col gap-4">
@@ -630,10 +663,10 @@ function TableView({ plans }){
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-6 sm:py-8">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
         <div>
-          <h1 className="kf-display" style={{ color:PARCH, fontSize:28, letterSpacing:"0.03em" }}>ALL ENTRIES</h1>
+          <h1 className="kf-display" style={{ color:PARCH, fontSize:"clamp(20px,4.5vw,28px)", letterSpacing:"0.03em" }}>ALL ENTRIES</h1>
           <p className="kf-body text-sm mt-1" style={{ color:STONE }}>Every entry from every list section, across every plan, in one table.</p>
         </div>
         <button onClick={downloadCSV} disabled={filtered.length===0} className="kf-display text-sm flex items-center gap-1.5 px-3 py-2 rounded" style={{ background:GOLD, color:INK, letterSpacing:"0.05em", opacity: filtered.length===0?0.5:1 }}>
@@ -721,8 +754,8 @@ function AdminPanel({ users, updateUsers, session }){
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
-      <h1 className="kf-display" style={{ color:PARCH, fontSize:28, letterSpacing:"0.03em" }}>ACCOUNTS</h1>
+    <div className="max-w-2xl mx-auto px-3 sm:px-4 py-6 sm:py-8">
+      <h1 className="kf-display" style={{ color:PARCH, fontSize:"clamp(20px,4.5vw,28px)", letterSpacing:"0.03em" }}>ACCOUNTS</h1>
       <p className="kf-body text-sm mt-1 mb-6" style={{ color:STONE }}>Create and manage everyone with access to this tracker.</p>
       <form onSubmit={create} className="rounded-lg border p-4 mb-6 flex flex-col gap-3" style={{ background:INK2, borderColor:"#2C2A24" }}>
         <div className="flex gap-3 flex-wrap">
@@ -773,19 +806,35 @@ function App(){
   const [session, setSession] = useState(null);
   const [view, setView] = useState({ screen:"dashboard" });
   const [error, setError] = useState("");
+  const [dataLoaded, setDataLoaded] = useState(false);
 
   useEffect(()=>{
-    setUsers(readLS(USERS_KEY) || {});
-    setPlans(readLS(PLANS_KEY) || {});
-    const savedSession = readLS(SESSION_KEY);
-    if(savedSession){
-      const u = (readLS(USERS_KEY)||{})[savedSession.username];
-      if(u) setSession({ username:u.username, displayName:u.displayName, role:u.role });
-    }
+    (async ()=>{
+      try{
+        const [u, p] = await Promise.all([getCloudDoc("users"), getCloudDoc("plans")]);
+        setUsers(u || {});
+        setPlans(p || {});
+        const savedSession = readLS(SESSION_KEY);
+        if(savedSession && u && u[savedSession.username]){
+          const rec = u[savedSession.username];
+          setSession({ username:rec.username, displayName:rec.displayName, role:rec.role });
+        }
+      } catch(e){
+        setError("Couldn't reach the shared database — check your connection and reload.");
+      } finally {
+        setDataLoaded(true);
+      }
+    })();
   },[]);
 
-  const updateUsers = useCallback((next)=>{ setUsers(next); if(!writeLS(USERS_KEY,next)) setError("Couldn't save — your browser storage may be full or blocked."); },[]);
-  const updatePlans = useCallback((next)=>{ setPlans(next); if(!writeLS(PLANS_KEY,next)) setError("Couldn't save — your browser storage may be full or blocked."); },[]);
+  const updateUsers = useCallback(async (next)=>{
+    setUsers(next);
+    try{ await setCloudDoc("users", next); } catch(e){ setError("Couldn't save — check your connection and try again."); }
+  },[]);
+  const updatePlans = useCallback(async (next)=>{
+    setPlans(next);
+    try{ await setCloudDoc("plans", next); } catch(e){ setError("Couldn't save — check your connection and try again."); }
+  },[]);
 
   function handleAuth({ mode, record }){
     if(mode==="signup") updateUsers({ ...users, [record.username]:record });
@@ -796,7 +845,7 @@ function App(){
   }
   function logout(){ setSession(null); writeLS(SESSION_KEY, null); localStorage.removeItem(SESSION_KEY); }
 
-  if(phase==="splash") return <Splash onDone={()=>setPhase("auth")} />;
+  if(phase==="splash" || !dataLoaded) return <Splash onDone={()=>setPhase("auth")} />;
 
   if(!session){
     return <AuthScreen users={users} onAuth={handleAuth} error={error} setError={setError} />;
