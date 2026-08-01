@@ -376,6 +376,10 @@ function ListItemCard({ item, onChange, onDelete }){
 
 function SectionCard({ section, onUpdate, onDelete }){
   const [open, setOpen] = useState(true);
+  const [mode, setMode] = useState("cards");
+  const [showAddCol, setShowAddCol] = useState(false);
+  const [newColName, setNewColName] = useState("");
+
   function updateItem(iid, updated){ onUpdate({ ...section, items:section.items.map(it=>it.id===iid?updated:it) }); }
   function deleteItem(iid){ onUpdate({ ...section, items:section.items.filter(it=>it.id!==iid) }); }
   function addItem(){
@@ -383,26 +387,135 @@ function SectionCard({ section, onUpdate, onDelete }){
     const fields = useTemplate ? CONTACT_FIELDS.map(k=>({ id:uid(), k, v:"" })) : [{ id:uid(), k:"", v:"" }];
     onUpdate({ ...section, items:[...section.items, { id:uid(), fields }] });
   }
+
+  function getColumns(){
+    const cols = [];
+    section.items.forEach(it=>(it.fields||[]).forEach(f=>{ if(f.k && !cols.includes(f.k)) cols.push(f.k); }));
+    return cols;
+  }
+  function addRow(){
+    const cols = getColumns();
+    const useTemplate = cols.length===0 && /contact/i.test(section.title);
+    const fields = useTemplate ? CONTACT_FIELDS.map(k=>({ id:uid(), k, v:"" })) : cols.map(c=>({ id:uid(), k:c, v:"" }));
+    onUpdate({ ...section, items:[...section.items, { id:uid(), fields: fields.length?fields:[{ id:uid(), k:"", v:"" }] }] });
+  }
+  function commitAddColumn(name){
+    const trimmed = name.trim();
+    if(!trimmed || getColumns().includes(trimmed)) return;
+    if(section.items.length===0){
+      onUpdate({ ...section, items:[{ id:uid(), fields:[{ id:uid(), k:trimmed, v:"" }] }] });
+    } else {
+      onUpdate({ ...section, items:section.items.map(it=>({ ...it, fields:[...(it.fields||[]), { id:uid(), k:trimmed, v:"" }] })) });
+    }
+  }
+  function renameColumn(oldName, newName){
+    const trimmed = newName.trim();
+    if(!trimmed || trimmed===oldName) return;
+    onUpdate({ ...section, items:section.items.map(it=>({ ...it, fields:(it.fields||[]).map(f=>f.k===oldName?{ ...f, k:trimmed }:f) })) });
+  }
+  function deleteColumn(name){
+    onUpdate({ ...section, items:section.items.map(it=>({ ...it, fields:(it.fields||[]).filter(f=>f.k!==name) })) });
+  }
+  function updateCell(itemId, colName, value){
+    onUpdate({ ...section, items:section.items.map(it=>{
+      if(it.id!==itemId) return it;
+      let found=false;
+      const fields = (it.fields||[]).map(f=>{ if(f.k===colName){ found=true; return { ...f, v:value }; } return f; });
+      if(!found) fields.push({ id:uid(), k:colName, v:value });
+      return { ...it, fields };
+    }) });
+  }
+
+  const columns = getColumns();
+
   return (
     <div className="rounded-lg border kf-fade-in" style={{ background:INK2, borderColor:"#2C2A24" }}>
-      <div className="flex items-center justify-between px-4 py-3">
-        <button onClick={()=>setOpen(!open)} className="flex items-center gap-2 flex-1 text-left">
+      <div className="flex items-center justify-between px-4 py-3 gap-2 flex-wrap">
+        <button onClick={()=>setOpen(!open)} className="flex items-center gap-2 flex-1 text-left min-w-[160px]">
           <Icon name={open?"chevronDown":"chevronRight"} size={15} color={STONE} />
           <EditableText value={section.title} onSave={v=>onUpdate({ ...section, title:v })} placeholder="Untitled section" className="kf-display" style={{ color:PARCH, fontSize:16, letterSpacing:"0.02em" }} />
           <span className="kf-mono text-[10px] px-1.5 py-0.5 rounded" style={{ color:GOLD, background:GOLD_DIM }}>{section.type==="list"?"LIST":"TEXT"}</span>
         </button>
+        {section.type==="list" && open && (
+          <div className="flex items-center rounded overflow-hidden border" style={{ borderColor:"#2C2A24" }}>
+            <button onClick={()=>setMode("cards")} title="Card view" className="px-2 py-1.5" style={{ background: mode==="cards"?GOLD:"transparent", color: mode==="cards"?INK:STONE }}>
+              <Icon name="grid" size={13}/>
+            </button>
+            <button onClick={()=>setMode("table")} title="Table view" className="px-2 py-1.5" style={{ background: mode==="table"?GOLD:"transparent", color: mode==="table"?INK:STONE }}>
+              <Icon name="table" size={13}/>
+            </button>
+          </div>
+        )}
         <ConfirmButton onConfirm={onDelete} title="Delete section" />
       </div>
       {open && (
         <div className="px-4 pb-4">
           {section.type==="description" ? (
             <EditableText value={section.content} onSave={v=>onUpdate({ ...section, content:v })} placeholder="Click to add a description…" tag="textarea" className="kf-body" style={{ color:PARCH, fontSize:13.5, background:INK, border:"1px solid #2C2A24" }} />
-          ) : (
+          ) : mode==="cards" ? (
             <div className="flex flex-col gap-2">
               {section.items.map(it=>(<ListItemCard key={it.id} item={it} onChange={u=>updateItem(it.id,u)} onDelete={()=>deleteItem(it.id)} />))}
               <button onClick={addItem} className="kf-body text-xs flex items-center gap-1.5 mt-1 px-2 py-1.5 rounded self-start" style={{ color:INK, background:GOLD }}>
                 <Icon name="plus" size={13}/> Add entry
               </button>
+            </div>
+          ) : (
+            <div>
+              {section.items.length===0 ? (
+                <p className="kf-body text-xs mb-2" style={{ color:STONE }}>No entries yet — add a row to start filling several in at once.</p>
+              ) : (
+                <div className="overflow-auto rounded border mb-2" style={{ borderColor:"#2C2A24" }}>
+                  <table className="text-left kf-body text-xs" style={{ borderCollapse:"collapse", width:"100%" }}>
+                    <thead>
+                      <tr style={{ background:INK }}>
+                        {columns.map(c=>(
+                          <th key={c} className="px-2 py-1.5" style={{ borderBottom:"1px solid #2C2A24", minWidth:130 }}>
+                            <div className="flex items-center gap-1">
+                              <EditableText value={c} onSave={v=>renameColumn(c,v)} className="kf-mono" style={{ color:GOLD, fontSize:11 }} />
+                              <button onClick={()=>deleteColumn(c)} style={{ color:STONE }} title="Remove column"><Icon name="x" size={11}/></button>
+                            </div>
+                          </th>
+                        ))}
+                        <th style={{ borderBottom:"1px solid #2C2A24", width:36 }}></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {section.items.map(it=>{
+                        const valMap = {};
+                        (it.fields||[]).forEach(f=>{ valMap[f.k]=f.v; });
+                        return (
+                          <tr key={it.id} style={{ borderTop:"1px solid #2C2A24" }}>
+                            {columns.map(c=>(
+                              <td key={c} className="px-1 py-1">
+                                <input className="kf-input kf-body text-xs rounded px-2 py-1 w-full" value={valMap[c]||""} onChange={e=>updateCell(it.id,c,e.target.value)} />
+                              </td>
+                            ))}
+                            <td className="px-1 py-1 text-center"><ConfirmButton onConfirm={()=>deleteItem(it.id)} title="Delete row"/></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <div className="flex items-center gap-3 flex-wrap">
+                <button onClick={addRow} className="kf-body text-xs flex items-center gap-1.5 px-2 py-1.5 rounded" style={{ color:INK, background:GOLD }}>
+                  <Icon name="plus" size={13}/> Add row
+                </button>
+                {showAddCol ? (
+                  <span className="flex items-center gap-1">
+                    <input autoFocus className="kf-input kf-body text-xs rounded px-2 py-1" placeholder="Column name" value={newColName}
+                      onChange={e=>setNewColName(e.target.value)}
+                      onKeyDown={e=>{ if(e.key==="Enter"){ commitAddColumn(newColName); setNewColName(""); setShowAddCol(false); } }} />
+                    <button onClick={()=>{ commitAddColumn(newColName); setNewColName(""); setShowAddCol(false); }} className="kf-body text-xs px-2 py-1 rounded" style={{ background:GOLD, color:INK }}>Add</button>
+                    <button onClick={()=>{ setShowAddCol(false); setNewColName(""); }} className="kf-body text-xs px-2 py-1 rounded" style={{ color:STONE }}>Cancel</button>
+                  </span>
+                ) : (
+                  <button onClick={()=>setShowAddCol(true)} className="kf-body text-xs flex items-center gap-1" style={{ color:GOLD }}>
+                    <Icon name="plus" size={12}/> Add column
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
