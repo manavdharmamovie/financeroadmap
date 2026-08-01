@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kalachitra Films — Funding Tracker</title>
+<link rel="icon" href="assets/logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js" crossorigin></script>
+<style>
+  @font-face {
+    font-family: 'Impact';
+    src: local('Impact'), local('Impact-Regular');
+  }
+  :root{
+    --ink:#0A0A0A;
+    --ink2:#161513;
+    --ink3:#201F1C;
+    --line:#2C2A24;
+    --parch:#F1ECDD;
+    --gold:#D4AF37;
+    --gold-soft:rgba(212,175,55,0.35);
+    --gold-dim:rgba(212,175,55,0.12);
+    --stone:#9C9A94;
+    --crimson:#8C2F2F;
+  }
+  html,body,#root{height:100%;background:var(--ink);}
+  body{margin:0;}
+  .kf-display{font-family:'Impact','Haettenschweiler','Franklin Gothic Bold','Arial Narrow Bold',sans-serif; letter-spacing:0.03em;}
+  .kf-body{font-family:'Inter',sans-serif;}
+  .kf-mono{font-family:'IBM Plex Mono',monospace;}
+  .kf-sprocket{background-image:radial-gradient(circle, var(--gold-soft) 1.5px, transparent 1.6px); background-size:18px 18px; background-position:9px center;}
+  .kf-fade-in{animation:kfFadeIn 0.5s ease both;}
+  @keyframes kfFadeIn{from{opacity:0;transform:translateY(6px);} to{opacity:1;transform:translateY(0);}}
+  .kf-input{background:var(--ink); border:1px solid #34322A; color:var(--parch);}
+  .kf-input:focus{outline:2px solid var(--gold); outline-offset:1px;}
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible{outline:2px solid var(--gold); outline-offset:2px;}
+  ::selection{background:var(--gold-soft);}
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useCallback } = React;
+
+const INK="var(--ink)", INK2="var(--ink2)", INK3="var(--ink3)", PARCH="var(--parch)",
+      GOLD="var(--gold)", GOLD_DIM="var(--gold-dim)", STONE="var(--stone)", CRIMSON="var(--crimson)";
+
+const CONTACT_FIELDS = ["Name","Film","Year of Release","Production House","Role","Location","Phone","Notes"];
+const USERS_KEY = "kf_users_v1";
+const PLANS_KEY = "kf_plans_v1";
+const SESSION_KEY = "kf_session_v1";
+
+function uid(){
+  return (crypto.randomUUID && crypto.randomUUID()) || Math.random().toString(36).slice(2)+Date.now().toString(36);
+}
+
+async function hashPassword(pw){
+  try{
+    const enc = new TextEncoder().encode("kalachitra::"+pw);
+    const buf = await crypto.subtle.digest("SHA-256", enc);
+    return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,"0")).join("");
+  }catch(e){ return "fallback::"+pw; }
+}
+
+function readLS(key){
+  try{ const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
+}
+function writeLS(key, value){
+  try{ localStorage.setItem(key, JSON.stringify(value)); return true; }catch(e){ return false; }
+}
+
+// ---- minimal dependency-free icon set ----
+function Icon({ name, size=16, color="currentColor", strokeWidth=2 }){
+  const common = { width:size, height:size, viewBox:"0 0 24 24", fill:"none", stroke:color, strokeWidth, strokeLinecap:"round", strokeLinejoin:"round" };
+  switch(name){
+    case "plus": return <svg {...common}><path d="M12 5v14M5 12h14"/></svg>;
+    case "trash": return <svg {...common}><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m2 0v14a1 1 0 01-1 1H7a1 1 0 01-1-1V6h12z"/></svg>;
+    case "chevronDown": return <svg {...common}><path d="M6 9l6 6 6-6"/></svg>;
+    case "chevronRight": return <svg {...common}><path d="M9 6l6 6-6 6"/></svg>;
+    case "logout": return <svg {...common}><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>;
+    case "users": return <svg {...common}><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>;
+    case "grid": return <svg {...common}><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>;
+    case "arrowLeft": return <svg {...common}><path d="M19 12H5M12 19l-7-7 7-7"/></svg>;
+    case "shield": return <svg {...common}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>;
+    case "user": return <svg {...common}><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>;
+    case "x": return <svg {...common}><path d="M18 6L6 18M6 6l12 12"/></svg>;
+    case "alert": return <svg {...common}><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>;
+    default: return null;
+  }
+}
+
+function Logo({ size=64 }){
+  return <img src="assets/logo.png" alt="Kalachitra Films" style={{ width:size, height:size, objectFit:"contain" }} />;
+}
+
+function GlobalHeaderStrip(){
+  return <div className="kf-sprocket h-1.5" />;
+}
+
+function Splash({ onDone }){
+  const [fading, setFading] = useState(false);
+  useEffect(()=>{
+    const t1=setTimeout(()=>setFading(true), 1050);
+    const t2=setTimeout(()=>onDone(), 2050);
+    return ()=>{ clearTimeout(t1); clearTimeout(t2); };
+  },[]);
+  return (
+    <div className="fixed inset-0 flex items-center justify-center" style={{ background:INK }}>
+      <div style={{ opacity: fading?0:1, transition:"opacity 1s ease" }}>
+        <Logo size={140} />
+      </div>
+    </div>
+  );
+}
+
+function ConfirmButton({ onConfirm, title="Delete" }){
+  const [confirming, setConfirming] = useState(false);
+  if(confirming){
+    return (
+      <span className="flex items-center gap-1">
+        <button className="kf-body text-xs px-2 py-1 rounded" style={{ background:CRIMSON, color:PARCH }}
+          onClick={(e)=>{ e.stopPropagation(); setConfirming(false); onConfirm(); }}>Confirm</button>
+        <button className="kf-body text-xs px-2 py-1 rounded" style={{ background:INK3, color:STONE }}
+          onClick={(e)=>{ e.stopPropagation(); setConfirming(false); }}>Cancel</button>
+      </span>
+    );
+  }
+  return (
+    <button title={title} className="p-1.5 rounded hover:opacity-100" style={{ color:STONE, opacity:0.7 }}
+      onClick={(e)=>{ e.stopPropagation(); setConfirming(true); }}>
+      <Icon name="trash" size={15} />
+    </button>
+  );
+}
+
+function AuthScreen({ users, onAuth, error, setError }){
+  const [tab, setTab] = useState("login");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const isFirstAccount = Object.keys(users).length === 0;
+
+  async function submit(e){
+    e.preventDefault();
+    setError("");
+    const uname = username.trim().toLowerCase();
+    if(!uname || !password){ setError("Enter a username and password."); return; }
+    setBusy(true);
+    try{
+      if(tab==="login"){
+        const rec = users[uname];
+        const hash = await hashPassword(password);
+        if(!rec || rec.passwordHash !== hash){ setError("Incorrect username or password."); setBusy(false); return; }
+        onAuth({ mode:"login", record:rec });
+      } else {
+        if(users[uname]){ setError("That username is already taken."); setBusy(false); return; }
+        if(password.length < 4){ setError("Password should be at least 4 characters."); setBusy(false); return; }
+        if(password !== confirm){ setError("Passwords don't match."); setBusy(false); return; }
+        const passwordHash = await hashPassword(password);
+        const role = isFirstAccount ? "admin" : "user";
+        const record = { username:uname, displayName:username.trim(), passwordHash, role, createdAt:Date.now() };
+        onAuth({ mode:"signup", record });
+      }
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center px-4" style={{ background:INK }}>
+      <div className="w-full max-w-sm kf-fade-in">
+        <div className="flex justify-center mb-6"><Logo size={100} /></div>
+        <div className="rounded-lg overflow-hidden border" style={{ background:INK2, borderColor:"#2C2A24" }}>
+          <div className="flex">
+            {["login","signup"].map(t=>(
+              <button key={t} onClick={()=>{ setTab(t); setError(""); }}
+                className="flex-1 py-3 kf-body text-sm"
+                style={{ color: tab===t?PARCH:STONE, borderBottom: tab===t?`2px solid ${GOLD}`:"2px solid transparent", fontWeight: tab===t?600:400 }}>
+                {t==="login" ? "Log in" : "Create account"}
+              </button>
+            ))}
+          </div>
+          <form onSubmit={submit} className="p-5 flex flex-col gap-3">
+            <div>
+              <label className="kf-body text-xs" style={{ color:STONE }}>Username</label>
+              <input className="kf-input kf-body w-full rounded px-3 py-2 mt-1 text-sm" value={username}
+                onChange={e=>setUsername(e.target.value)} autoComplete="username" />
+            </div>
+            <div>
+              <label className="kf-body text-xs" style={{ color:STONE }}>Password</label>
+              <input type="password" className="kf-input kf-body w-full rounded px-3 py-2 mt-1 text-sm" value={password}
+                onChange={e=>setPassword(e.target.value)} autoComplete={tab==="login"?"current-password":"new-password"} />
+            </div>
+            {tab==="signup" && (
+              <div>
+                <label className="kf-body text-xs" style={{ color:STONE }}>Confirm password</label>
+                <input type="password" className="kf-input kf-body w-full rounded px-3 py-2 mt-1 text-sm" value={confirm}
+                  onChange={e=>setConfirm(e.target.value)} />
+              </div>
+            )}
+            {tab==="signup" && isFirstAccount && (
+              <div className="flex items-start gap-2 text-xs kf-body p-2 rounded" style={{ background:INK, color:GOLD }}>
+                <Icon name="shield" size={14} /> <span>This is the first account — it becomes the administrator.</span>
+              </div>
+            )}
+            {error && <div className="flex items-center gap-2 text-xs kf-body" style={{ color:"#E28C8C" }}><Icon name="alert" size={14}/> {error}</div>}
+            <button disabled={busy} className="kf-display text-sm rounded py-2 mt-1" style={{ background:GOLD, color:INK, letterSpacing:"0.08em" }}>
+              {tab==="login" ? "LOG IN" : "CREATE ACCOUNT"}
+            </button>
+          </form>
+        </div>
+        <p className="kf-body text-xs text-center mt-4" style={{ color:STONE }}>Accounts are shared by anyone who signs in on this site.</p>
+      </div>
+    </div>
+  );
+}
+
+function Header({ session, onLogout, view, setView }){
+  return (
+    <div className="border-b sticky top-0 z-10" style={{ borderColor:"#24221C", background:INK }}>
+      <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between">
+        <button onClick={()=>setView({ screen:"dashboard" })} className="flex items-center gap-2">
+          <Logo size={36} />
+          <span className="kf-display" style={{ color:PARCH, fontSize:18, letterSpacing:"0.05em" }}>KALACHITRA FILMS</span>
+        </button>
+        <div className="flex items-center gap-2">
+          {session.role==="admin" && (
+            <button onClick={()=>setView({ screen:"admin" })} className="kf-body text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded"
+              style={{ color: view.screen==="admin"?INK:STONE, background: view.screen==="admin"?GOLD:"transparent" }}>
+              <Icon name="users" size={14}/> Accounts
+            </button>
+          )}
+          <button onClick={()=>setView({ screen:"dashboard" })} className="kf-body text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded"
+            style={{ color: view.screen==="dashboard"?INK:STONE, background: view.screen==="dashboard"?GOLD:"transparent" }}>
+            <Icon name="grid" size={14}/> Plans
+          </button>
+          <div className="w-px h-5 mx-1" style={{ background:"#2C2A24" }} />
+          <span className="kf-body text-xs flex items-center gap-1" style={{ color:STONE }}>
+            <Icon name="user" size={13}/> {session.displayName || session.username}
+          </span>
+          <button onClick={onLogout} className="p-1.5 rounded" style={{ color:STONE }} title="Log out"><Icon name="logout" size={15}/></button>
+        </div>
+      </div>
+      <GlobalHeaderStrip/>
+    </div>
+  );
+}
+
+function EditableText({ value, onSave, placeholder, tag="input", className="", style={} }){
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState(value);
+  useEffect(()=>setVal(value), [value]);
+  function commit(){ setEditing(false); if(val !== value) onSave(val); }
+  if(editing){
+    return tag==="textarea" ? (
+      <textarea autoFocus className={"kf-input kf-body rounded px-2 py-1 text-sm w-full "+className} style={style}
+        rows={3} value={val} onChange={e=>setVal(e.target.value)} onBlur={commit} />
+    ) : (
+      <input autoFocus className={"kf-input kf-body rounded px-2 py-1 text-sm w-full "+className} style={style}
+        value={val} onChange={e=>setVal(e.target.value)} onBlur={commit} onKeyDown={e=>e.key==="Enter"&&commit()} />
+    );
+  }
+  return (
+    <div onClick={()=>setEditing(true)} className={"cursor-text "+className} style={{ ...style, minHeight:20, whiteSpace:"pre-wrap" }} title="Click to edit">
+      {value || <span style={{ color:STONE }}>{placeholder}</span>}
+    </div>
+  );
+}
+
+function Dashboard({ plans, updatePlans, setView }){
+  const [adding, setAdding] = useState(false);
+  const [headline, setHeadline] = useState("");
+  const [description, setDescription] = useState("");
+  const list = Object.values(plans).sort((a,b)=>a.order-b.order);
+
+  function createPlan(){
+    if(!headline.trim()) return;
+    const id = uid();
+    const plan = { id, headline:headline.trim(), description:description.trim(), order:list.length, sections:[], createdAt:Date.now() };
+    updatePlans({ ...plans, [id]:plan });
+    setHeadline(""); setDescription(""); setAdding(false);
+  }
+  function deletePlan(id){ const next={...plans}; delete next[id]; updatePlans(next); }
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-8">
+      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <div>
+          <h1 className="kf-display" style={{ color:PARCH, fontSize:30, letterSpacing:"0.04em" }}>FUNDING PLANS</h1>
+          <p className="kf-body text-sm mt-1" style={{ color:STONE }}>Every route you're pursuing to finance the next production.</p>
+        </div>
+        <button onClick={()=>setAdding(true)} className="kf-display text-sm flex items-center gap-1.5 px-3 py-2 rounded" style={{ background:GOLD, color:INK, letterSpacing:"0.05em" }}>
+          <Icon name="plus" size={16}/> NEW PLAN
+        </button>
+      </div>
+
+      {adding && (
+        <div className="rounded-lg border p-4 mb-6 kf-fade-in" style={{ background:INK2, borderColor:"#2C2A24" }}>
+          <label className="kf-body text-xs" style={{ color:STONE }}>Headline</label>
+          <input autoFocus className="kf-input kf-body w-full rounded px-3 py-2 mt-1 mb-3 text-sm" value={headline} onChange={e=>setHeadline(e.target.value)} placeholder="e.g. Private equity route" />
+          <label className="kf-body text-xs" style={{ color:STONE }}>Description</label>
+          <textarea className="kf-input kf-body w-full rounded px-3 py-2 mt-1 mb-3 text-sm" rows={2} value={description} onChange={e=>setDescription(e.target.value)} placeholder="What this plan involves" />
+          <div className="flex gap-2">
+            <button onClick={createPlan} className="kf-display text-sm px-3 py-1.5 rounded" style={{ background:GOLD, color:INK }}>ADD PLAN</button>
+            <button onClick={()=>setAdding(false)} className="kf-body text-sm px-3 py-1.5 rounded" style={{ color:STONE }}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {list.length===0 && !adding && (
+        <div className="rounded-lg border border-dashed p-10 text-center" style={{ borderColor:"#2C2A24" }}>
+          <p className="kf-body text-sm" style={{ color:STONE }}>No plans yet. Start the first route to funding.</p>
+        </div>
+      )}
+
+      <div className="grid gap-4" style={{ gridTemplateColumns:"repeat(auto-fill, minmax(260px, 1fr))" }}>
+        {list.map((p,i)=>(
+          <div key={p.id} onClick={()=>setView({ screen:"plan", id:p.id })} className="rounded-lg border cursor-pointer overflow-hidden kf-fade-in" style={{ background:INK2, borderColor:"#2C2A24" }}>
+            <div className="h-1" style={{ background:`repeating-linear-gradient(45deg, ${GOLD}, ${GOLD} 6px, transparent 6px, transparent 12px)` }} />
+            <div className="p-4">
+              <div className="flex items-start justify-between">
+                <span className="kf-mono text-xs" style={{ color:GOLD }}>PLAN {String(i+1).padStart(2,"0")}</span>
+                <ConfirmButton onConfirm={()=>deletePlan(p.id)} title="Delete plan" />
+              </div>
+              <h3 className="kf-display mt-1" style={{ color:PARCH, fontSize:19, letterSpacing:"0.02em" }}>{p.headline}</h3>
+              <p className="kf-body text-xs mt-1 line-clamp-3" style={{ color:STONE }}>{p.description || "No description yet."}</p>
+              <p className="kf-body text-xs mt-3" style={{ color:STONE }}>{p.sections.length} section{p.sections.length!==1?"s":""}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FieldRow({ field, onChange, onDelete }){
+  return (
+    <div className="flex gap-2 items-center">
+      <input className="kf-input kf-body rounded px-2 py-1 text-xs w-32 shrink-0" value={field.k} placeholder="Field" onChange={e=>onChange({ ...field, k:e.target.value })} />
+      <input className="kf-input kf-body rounded px-2 py-1 text-xs flex-1" value={field.v} placeholder="Value" onChange={e=>onChange({ ...field, v:e.target.value })} />
+      <button onClick={onDelete} style={{ color:STONE }} className="p-1"><Icon name="x" size={13}/></button>
+    </div>
+  );
+}
+
+function ListItemCard({ item, onChange, onDelete }){
+  function updateField(fid, updated){ onChange({ ...item, fields:item.fields.map(f=>f.id===fid?updated:f) }); }
+  function deleteField(fid){ onChange({ ...item, fields:item.fields.filter(f=>f.id!==fid) }); }
+  function addField(){ onChange({ ...item, fields:[...item.fields, { id:uid(), k:"", v:"" }] }); }
+  return (
+    <div className="rounded p-3 border" style={{ background:INK, borderColor:"#2C2A24" }}>
+      <div className="flex justify-between items-start mb-2">
+        <span className="kf-mono text-xs" style={{ color:GOLD }}>ENTRY</span>
+        <ConfirmButton onConfirm={onDelete} title="Delete entry" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {item.fields.map(f=>(<FieldRow key={f.id} field={f} onChange={u=>updateField(f.id,u)} onDelete={()=>deleteField(f.id)} />))}
+      </div>
+      <button onClick={addField} className="kf-body text-xs flex items-center gap-1 mt-2" style={{ color:GOLD }}><Icon name="plus" size={12}/> Add field</button>
+    </div>
+  );
+}
+
+function SectionCard({ section, onUpdate, onDelete }){
+  const [open, setOpen] = useState(true);
+  function updateItem(iid, updated){ onUpdate({ ...section, items:section.items.map(it=>it.id===iid?updated:it) }); }
+  function deleteItem(iid){ onUpdate({ ...section, items:section.items.filter(it=>it.id!==iid) }); }
+  function addItem(){
+    const useTemplate = /contact/i.test(section.title) && section.items.length===0;
+    const fields = useTemplate ? CONTACT_FIELDS.map(k=>({ id:uid(), k, v:"" })) : [{ id:uid(), k:"", v:"" }];
+    onUpdate({ ...section, items:[...section.items, { id:uid(), fields }] });
+  }
+  return (
+    <div className="rounded-lg border kf-fade-in" style={{ background:INK2, borderColor:"#2C2A24" }}>
+      <div className="flex items-center justify-between px-4 py-3">
+        <button onClick={()=>setOpen(!open)} className="flex items-center gap-2 flex-1 text-left">
+          <Icon name={open?"chevronDown":"chevronRight"} size={15} color={STONE} />
+          <EditableText value={section.title} onSave={v=>onUpdate({ ...section, title:v })} placeholder="Untitled section" className="kf-display" style={{ color:PARCH, fontSize:16, letterSpacing:"0.02em" }} />
+          <span className="kf-mono text-[10px] px-1.5 py-0.5 rounded" style={{ color:GOLD, background:GOLD_DIM }}>{section.type==="list"?"LIST":"TEXT"}</span>
+        </button>
+        <ConfirmButton onConfirm={onDelete} title="Delete section" />
+      </div>
+      {open && (
+        <div className="px-4 pb-4">
+          {section.type==="description" ? (
+            <EditableText value={section.content} onSave={v=>onUpdate({ ...section, content:v })} placeholder="Click to add a description…" tag="textarea" className="kf-body" style={{ color:PARCH, fontSize:13.5, background:INK, border:"1px solid #2C2A24" }} />
+          ) : (
+            <div className="flex flex-col gap-2">
+              {section.items.map(it=>(<ListItemCard key={it.id} item={it} onChange={u=>updateItem(it.id,u)} onDelete={()=>deleteItem(it.id)} />))}
+              <button onClick={addItem} className="kf-body text-xs flex items-center gap-1.5 mt-1 px-2 py-1.5 rounded self-start" style={{ color:INK, background:GOLD }}>
+                <Icon name="plus" size={13}/> Add entry
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlanDetail({ plan, updatePlan, setView }){
+  const [addingSection, setAddingSection] = useState(false);
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState("list");
+
+  function addSection(){
+    if(!title.trim()) return;
+    const section = type==="list" ? { id:uid(), title:title.trim(), type:"list", items:[] } : { id:uid(), title:title.trim(), type:"description", content:"" };
+    updatePlan({ ...plan, sections:[...plan.sections, section] });
+    setTitle(""); setType("list"); setAddingSection(false);
+  }
+  function updateSection(sid, updated){ updatePlan({ ...plan, sections:plan.sections.map(s=>s.id===sid?updated:s) }); }
+  function deleteSection(sid){ updatePlan({ ...plan, sections:plan.sections.filter(s=>s.id!==sid) }); }
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 py-8">
+      <button onClick={()=>setView({ screen:"dashboard" })} className="kf-body text-xs flex items-center gap-1.5 mb-5" style={{ color:STONE }}>
+        <Icon name="arrowLeft" size={14}/> All plans
+      </button>
+      <EditableText value={plan.headline} onSave={v=>updatePlan({ ...plan, headline:v })} placeholder="Untitled plan" className="kf-display" style={{ color:PARCH, fontSize:28, letterSpacing:"0.03em" }} />
+      <EditableText value={plan.description} onSave={v=>updatePlan({ ...plan, description:v })} placeholder="Add a description for this plan…" tag="textarea" className="kf-body mt-2" style={{ color:STONE, fontSize:13.5 }} />
+      <div className="kf-sprocket h-1.5 my-6 rounded" />
+      <div className="flex flex-col gap-4">
+        {plan.sections.map(s=>(<SectionCard key={s.id} section={s} onUpdate={u=>updateSection(s.id,u)} onDelete={()=>deleteSection(s.id)} />))}
+      </div>
+      {plan.sections.length===0 && !addingSection && (
+        <p className="kf-body text-sm text-center py-8" style={{ color:STONE }}>No sections yet — add contacts, notes, or anything you need to track.</p>
+      )}
+      {addingSection ? (
+        <div className="rounded-lg border p-4 mt-4" style={{ background:INK2, borderColor:"#2C2A24" }}>
+          <label className="kf-body text-xs" style={{ color:STONE }}>Section title</label>
+          <input autoFocus className="kf-input kf-body w-full rounded px-3 py-2 mt-1 mb-3 text-sm" value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Contacts, Budget notes, Timeline" />
+          <label className="kf-body text-xs" style={{ color:STONE }}>Type</label>
+          <div className="flex gap-2 mt-1 mb-3">
+            <button onClick={()=>setType("list")} className="kf-body text-xs px-3 py-1.5 rounded flex-1" style={{ background: type==="list"?GOLD:INK, color: type==="list"?INK:STONE, border:"1px solid #2C2A24" }}>List of entries</button>
+            <button onClick={()=>setType("description")} className="kf-body text-xs px-3 py-1.5 rounded flex-1" style={{ background: type==="description"?GOLD:INK, color: type==="description"?INK:STONE, border:"1px solid #2C2A24" }}>Description</button>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={addSection} className="kf-display text-sm px-3 py-1.5 rounded" style={{ background:GOLD, color:INK }}>ADD SECTION</button>
+            <button onClick={()=>setAddingSection(false)} className="kf-body text-sm px-3 py-1.5 rounded" style={{ color:STONE }}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={()=>setAddingSection(true)} className="kf-display text-sm flex items-center gap-1.5 mt-4 px-3 py-2 rounded" style={{ background:GOLD, color:INK, letterSpacing:"0.05em" }}>
+          <Icon name="plus" size={15}/> ADD SECTION
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AdminPanel({ users, updateUsers, session }){
+  const [uname, setUname] = useState("");
+  const [pw, setPw] = useState("");
+  const [role, setRole] = useState("user");
+  const [err, setErr] = useState("");
+  const list = Object.values(users).sort((a,b)=>a.createdAt-b.createdAt);
+  const adminCount = list.filter(u=>u.role==="admin").length;
+
+  async function create(e){
+    e.preventDefault(); setErr("");
+    const key = uname.trim().toLowerCase();
+    if(!key || !pw){ setErr("Enter a username and password."); return; }
+    if(users[key]){ setErr("That username already exists."); return; }
+    const passwordHash = await hashPassword(pw);
+    const record = { username:key, displayName:uname.trim(), passwordHash, role, createdAt:Date.now() };
+    updateUsers({ ...users, [key]:record });
+    setUname(""); setPw(""); setRole("user");
+  }
+  function remove(key){
+    const rec = users[key];
+    if(key===session.username){ setErr("You can't remove the account you're logged in as."); return; }
+    if(rec.role==="admin" && adminCount<=1){ setErr("At least one administrator must remain."); return; }
+    const next={...users}; delete next[key]; updateUsers(next);
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-8">
+      <h1 className="kf-display" style={{ color:PARCH, fontSize:28, letterSpacing:"0.03em" }}>ACCOUNTS</h1>
+      <p className="kf-body text-sm mt-1 mb-6" style={{ color:STONE }}>Create and manage everyone with access to this tracker.</p>
+      <form onSubmit={create} className="rounded-lg border p-4 mb-6 flex flex-col gap-3" style={{ background:INK2, borderColor:"#2C2A24" }}>
+        <div className="flex gap-3 flex-wrap">
+          <div className="flex-1 min-w-[140px]">
+            <label className="kf-body text-xs" style={{ color:STONE }}>Username</label>
+            <input className="kf-input kf-body w-full rounded px-3 py-2 mt-1 text-sm" value={uname} onChange={e=>setUname(e.target.value)} />
+          </div>
+          <div className="flex-1 min-w-[140px]">
+            <label className="kf-body text-xs" style={{ color:STONE }}>Password</label>
+            <input type="password" className="kf-input kf-body w-full rounded px-3 py-2 mt-1 text-sm" value={pw} onChange={e=>setPw(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className="kf-body text-xs" style={{ color:STONE }}>Role</label>
+          <div className="flex gap-2 mt-1">
+            <button type="button" onClick={()=>setRole("user")} className="kf-body text-xs px-3 py-1.5 rounded flex-1" style={{ background: role==="user"?GOLD:INK, color: role==="user"?INK:STONE, border:"1px solid #2C2A24" }}>Member</button>
+            <button type="button" onClick={()=>setRole("admin")} className="kf-body text-xs px-3 py-1.5 rounded flex-1" style={{ background: role==="admin"?GOLD:INK, color: role==="admin"?INK:STONE, border:"1px solid #2C2A24" }}>Administrator</button>
+          </div>
+        </div>
+        {err && <div className="flex items-center gap-2 text-xs kf-body" style={{ color:"#E28C8C" }}><Icon name="alert" size={13}/> {err}</div>}
+        <button className="kf-display text-sm rounded py-2" style={{ background:GOLD, color:INK }}>CREATE ACCOUNT</button>
+      </form>
+      <div className="flex flex-col gap-2">
+        {list.map(u=>(
+          <div key={u.username} className="rounded-lg border px-4 py-3 flex items-center justify-between" style={{ background:INK2, borderColor:"#2C2A24" }}>
+            <div>
+              <div className="kf-body text-sm flex items-center gap-2" style={{ color:PARCH }}>
+                {u.displayName || u.username}
+                {u.role==="admin" && <Icon name="shield" size={13} color={GOLD}/>}
+                {u.username===session.username && <span className="kf-mono text-[10px]" style={{ color:STONE }}>(you)</span>}
+              </div>
+              <div className="kf-mono text-[11px] mt-0.5" style={{ color:STONE }}>
+                {u.role==="admin"?"Administrator":"Member"} · joined {new Date(u.createdAt).toLocaleDateString()}
+              </div>
+            </div>
+            <ConfirmButton onConfirm={()=>remove(u.username)} title="Remove account" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function App(){
+  const [phase, setPhase] = useState("splash");
+  const [users, setUsers] = useState({});
+  const [plans, setPlans] = useState({});
+  const [session, setSession] = useState(null);
+  const [view, setView] = useState({ screen:"dashboard" });
+  const [error, setError] = useState("");
+
+  useEffect(()=>{
+    setUsers(readLS(USERS_KEY) || {});
+    setPlans(readLS(PLANS_KEY) || {});
+    const savedSession = readLS(SESSION_KEY);
+    if(savedSession){
+      const u = (readLS(USERS_KEY)||{})[savedSession.username];
+      if(u) setSession({ username:u.username, displayName:u.displayName, role:u.role });
+    }
+  },[]);
+
+  const updateUsers = useCallback((next)=>{ setUsers(next); if(!writeLS(USERS_KEY,next)) setError("Couldn't save — your browser storage may be full or blocked."); },[]);
+  const updatePlans = useCallback((next)=>{ setPlans(next); if(!writeLS(PLANS_KEY,next)) setError("Couldn't save — your browser storage may be full or blocked."); },[]);
+
+  function handleAuth({ mode, record }){
+    if(mode==="signup") updateUsers({ ...users, [record.username]:record });
+    const sess = { username:record.username, displayName:record.displayName, role:record.role };
+    setSession(sess);
+    writeLS(SESSION_KEY, { username:record.username });
+    setView({ screen:"dashboard" });
+  }
+  function logout(){ setSession(null); writeLS(SESSION_KEY, null); localStorage.removeItem(SESSION_KEY); }
+
+  if(phase==="splash") return <Splash onDone={()=>setPhase("auth")} />;
+
+  if(!session){
+    return <AuthScreen users={users} onAuth={handleAuth} error={error} setError={setError} />;
+  }
+
+  return (
+    <div className="min-h-screen" style={{ background:INK }}>
+      <Header session={session} onLogout={logout} view={view} setView={setView} />
+      {error && (
+        <div className="max-w-5xl mx-auto px-4 pt-3">
+          <div className="flex items-center gap-2 text-xs kf-body px-3 py-2 rounded" style={{ background:"rgba(140,47,47,0.15)", color:"#E28C8C" }}>
+            <Icon name="alert" size={13}/> {error}
+            <button onClick={()=>setError("")} className="ml-auto"><Icon name="x" size={13}/></button>
+          </div>
+        </div>
+      )}
+      {view.screen==="dashboard" && <Dashboard plans={plans} updatePlans={updatePlans} setView={setView} />}
+      {view.screen==="plan" && plans[view.id] && (
+        <PlanDetail plan={plans[view.id]} updatePlan={(next)=>updatePlans({ ...plans, [view.id]:next })} setView={setView} />
+      )}
+      {view.screen==="admin" && session.role==="admin" && (
+        <AdminPanel users={users} updateUsers={updateUsers} session={session} />
+      )}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
