@@ -92,6 +92,9 @@ function Icon({ name, size=16, color="currentColor", strokeWidth=2 }){
     case "user": return <svg {...common}><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>;
     case "x": return <svg {...common}><path d="M18 6L6 18M6 6l12 12"/></svg>;
     case "alert": return <svg {...common}><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>;
+    case "table": return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 15h18M9 4v16"/></svg>;
+    case "download": return <svg {...common}><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>;
+    case "search": return <svg {...common}><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>;
     default: return null;
   }
 }
@@ -239,6 +242,10 @@ function Header({ session, onLogout, view, setView }){
           <button onClick={()=>setView({ screen:"dashboard" })} className="kf-body text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded"
             style={{ color: view.screen==="dashboard"?INK:STONE, background: view.screen==="dashboard"?GOLD:"transparent" }}>
             <Icon name="grid" size={14}/> Plans
+          </button>
+          <button onClick={()=>setView({ screen:"table" })} className="kf-body text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded"
+            style={{ color: view.screen==="table"?INK:STONE, background: view.screen==="table"?GOLD:"transparent" }}>
+            <Icon name="table" size={14}/> Table View
           </button>
           <div className="w-px h-5 mx-1" style={{ background:"#2C2A24" }} />
           <span className="kf-body text-xs flex items-center gap-1" style={{ color:STONE }}>
@@ -455,6 +462,126 @@ function PlanDetail({ plan, updatePlan, setView }){
   );
 }
 
+function buildRows(plans){
+  const rows = [];
+  Object.values(plans).sort((a,b)=>a.order-b.order).forEach(plan=>{
+    (plan.sections||[]).forEach(section=>{
+      if(section.type!=="list") return;
+      (section.items||[]).forEach(item=>{
+        const data = {};
+        (item.fields||[]).forEach(f=>{ if(f.k) data[f.k] = f.v; });
+        rows.push({ plan:plan.headline, section:section.title, data });
+      });
+    });
+  });
+  return rows;
+}
+
+function toCSV(rows, columns){
+  const header = ["Plan","Section", ...columns];
+  const esc = (v)=> '"' + String(v==null?"":v).replace(/"/g,'""') + '"';
+  const lines = [header.map(esc).join(",")];
+  rows.forEach(r=>{
+    lines.push([r.plan, r.section, ...columns.map(c=>r.data[c]||"")].map(esc).join(","));
+  });
+  return lines.join("\n");
+}
+
+function TableView({ plans }){
+  const [query, setQuery] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("all");
+  const [planFilter, setPlanFilter] = useState("all");
+
+  const rows = buildRows(plans);
+  const planNames = Array.from(new Set(rows.map(r=>r.plan)));
+  const sectionNames = Array.from(new Set(rows.filter(r=>planFilter==="all"||r.plan===planFilter).map(r=>r.section)));
+  const columns = Array.from(new Set(rows.flatMap(r=>Object.keys(r.data))));
+
+  const filtered = rows.filter(r=>{
+    if(planFilter!=="all" && r.plan!==planFilter) return false;
+    if(sectionFilter!=="all" && r.section!==sectionFilter) return false;
+    if(!query.trim()) return true;
+    const q = query.trim().toLowerCase();
+    const hay = [r.plan, r.section, ...Object.values(r.data)].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+
+  function downloadCSV(){
+    const csv = toCSV(filtered, columns);
+    const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "kalachitra-entries.csv";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <div>
+          <h1 className="kf-display" style={{ color:PARCH, fontSize:28, letterSpacing:"0.03em" }}>ALL ENTRIES</h1>
+          <p className="kf-body text-sm mt-1" style={{ color:STONE }}>Every entry from every list section, across every plan, in one table.</p>
+        </div>
+        <button onClick={downloadCSV} disabled={filtered.length===0} className="kf-display text-sm flex items-center gap-1.5 px-3 py-2 rounded" style={{ background:GOLD, color:INK, letterSpacing:"0.05em", opacity: filtered.length===0?0.5:1 }}>
+          <Icon name="download" size={15}/> EXPORT CSV
+        </button>
+      </div>
+
+      <div className="rounded-lg border p-3 mb-4 flex gap-3 flex-wrap items-center" style={{ background:INK2, borderColor:"#2C2A24" }}>
+        <span className="kf-mono text-xs" style={{ color:GOLD }}>FILTERS</span>
+        <div className="flex items-center gap-2 kf-input rounded px-3 py-2 flex-1 min-w-[200px]">
+          <Icon name="search" size={14} color={STONE} />
+          <input className="bg-transparent kf-body text-sm flex-1 outline-none" style={{ color:PARCH }} placeholder="Search any field, plan, or section…" value={query} onChange={e=>setQuery(e.target.value)} />
+        </div>
+        <select className="kf-input kf-body text-sm rounded px-3 py-2" value={planFilter} onChange={e=>{ setPlanFilter(e.target.value); setSectionFilter("all"); }}>
+          <option value="all">All plans</option>
+          {planNames.map(p=>(<option key={p} value={p}>{p}</option>))}
+        </select>
+        <select className="kf-input kf-body text-sm rounded px-3 py-2" value={sectionFilter} onChange={e=>setSectionFilter(e.target.value)}>
+          <option value="all">All sections</option>
+          {sectionNames.map(s=>(<option key={s} value={s}>{s}</option>))}
+        </select>
+        {(planFilter!=="all" || sectionFilter!=="all" || query.trim()) && (
+          <button onClick={()=>{ setPlanFilter("all"); setSectionFilter("all"); setQuery(""); }} className="kf-body text-xs flex items-center gap-1" style={{ color:STONE }}>
+            <Icon name="x" size={12}/> Clear filters
+          </button>
+        )}
+      </div>
+
+      {rows.length===0 ? (
+        <div className="rounded-lg border border-dashed p-10 text-center" style={{ borderColor:"#2C2A24" }}>
+          <p className="kf-body text-sm" style={{ color:STONE }}>No list-type entries yet. Add a "Contacts" (or any list) section to a plan and its entries will show up here automatically.</p>
+        </div>
+      ) : (
+        <div className="rounded-lg border overflow-auto kf-fade-in" style={{ background:INK2, borderColor:"#2C2A24", maxHeight:"70vh" }}>
+          <table className="w-full text-left kf-body text-xs" style={{ borderCollapse:"collapse" }}>
+            <thead>
+              <tr style={{ position:"sticky", top:0, background:INK3, zIndex:1 }}>
+                <th className="px-3 py-2 kf-mono" style={{ color:GOLD, whiteSpace:"nowrap" }}>PLAN</th>
+                <th className="px-3 py-2 kf-mono" style={{ color:GOLD, whiteSpace:"nowrap" }}>SECTION</th>
+                {columns.map(c=>(<th key={c} className="px-3 py-2 kf-mono" style={{ color:GOLD, whiteSpace:"nowrap" }}>{c.toUpperCase()}</th>))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r,i)=>(
+                <tr key={i} style={{ borderTop:"1px solid #2C2A24" }}>
+                  <td className="px-3 py-2" style={{ color:STONE, whiteSpace:"nowrap" }}>{r.plan}</td>
+                  <td className="px-3 py-2" style={{ color:GOLD, whiteSpace:"nowrap" }}>{r.section}</td>
+                  {columns.map(c=>(<td key={c} className="px-3 py-2" style={{ color:PARCH, minWidth:120 }}>{r.data[c]||""}</td>))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {rows.length>0 && (
+        <p className="kf-body text-xs mt-2" style={{ color:STONE }}>{filtered.length} of {rows.length} entries shown.</p>
+      )}
+    </div>
+  );
+}
+
 function AdminPanel({ users, updateUsers, session }){
   const [uname, setUname] = useState("");
   const [pw, setPw] = useState("");
@@ -577,6 +704,7 @@ function App(){
       {view.screen==="plan" && plans[view.id] && (
         <PlanDetail plan={plans[view.id]} updatePlan={(next)=>updatePlans({ ...plans, [view.id]:next })} setView={setView} />
       )}
+      {view.screen==="table" && <TableView plans={plans} />}
       {view.screen==="admin" && session.role==="admin" && (
         <AdminPanel users={users} updateUsers={updateUsers} session={session} />
       )}
