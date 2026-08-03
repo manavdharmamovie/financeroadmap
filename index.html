@@ -11,10 +11,10 @@
 <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js" crossorigin></script>
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
-  import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
-  const firebaseConfig = {
+<script src="https://www.gstatic.com/firebasejs/12.17.0/firebase-app-compat.js" crossorigin></script>
+<script src="https://www.gstatic.com/firebasejs/12.17.0/firebase-firestore-compat.js" crossorigin></script>
+<script>
+  var firebaseConfig = {
     apiKey: "AIzaSyCyRI9ZbOg6x7wr1qmZ8m2QyNHY9DDrFhM",
     authDomain: "kalachitra-films-finance-map.firebaseapp.com",
     projectId: "kalachitra-films-finance-map",
@@ -23,9 +23,12 @@
     appId: "1:370005015801:web:6246501a44bf4fd81ef628",
     measurementId: "G-TV9FKM6R8D"
   };
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  window.__kfFirestore = { db, doc, getDoc, setDoc };
+  try {
+    firebase.initializeApp(firebaseConfig);
+    window.__kfFirestore = { db: firebase.firestore() };
+  } catch (e) {
+    window.__kfFirestoreError = e;
+  }
   window.dispatchEvent(new Event("kf-firebase-ready"));
 </script>
 <style>
@@ -109,19 +112,24 @@ function writeLS(key, value){
 
 function waitForFirebase(){
   return new Promise((resolve, reject)=>{
+    if(window.__kfFirestoreError) return reject(window.__kfFirestoreError);
     if(window.__kfFirestore) return resolve(window.__kfFirestore);
     const t = setTimeout(()=>reject(new Error("Timed out waiting for the database to load. Check your internet connection.")), 10000);
-    window.addEventListener("kf-firebase-ready", ()=>{ clearTimeout(t); resolve(window.__kfFirestore); }, { once:true });
+    window.addEventListener("kf-firebase-ready", ()=>{
+      clearTimeout(t);
+      if(window.__kfFirestoreError) reject(window.__kfFirestoreError);
+      else resolve(window.__kfFirestore);
+    }, { once:true });
   });
 }
 async function getCloudDoc(name){
-  const { db, doc, getDoc } = await waitForFirebase();
-  const snap = await getDoc(doc(db, "kalachitra", name));
-  return snap.exists() ? snap.data() : {};
+  const { db } = await waitForFirebase();
+  const snap = await db.collection("kalachitra").doc(name).get();
+  return snap.exists ? snap.data() : {};
 }
 async function setCloudDoc(name, value){
-  const { db, doc, setDoc } = await waitForFirebase();
-  await setDoc(doc(db, "kalachitra", name), value);
+  const { db } = await waitForFirebase();
+  await db.collection("kalachitra").doc(name).set(value);
 }
 
 // ---- minimal dependency-free icon set ----
