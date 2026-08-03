@@ -61,7 +61,21 @@
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root">
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0A0A0A;color:#9C9A94;font-family:sans-serif;font-size:14px;text-align:center;padding:20px;">
+    Loading Kalachitra Films tracker… if this message doesn't go away, something failed to load — check your internet connection and refresh.
+  </div>
+</div>
+<script>
+  window.addEventListener("error", function(e){
+    var el = document.getElementById("root");
+    if(el && el.innerText.indexOf("Loading Kalachitra") !== -1){
+      el.innerHTML = '<div style="min-height:100vh;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:#0A0A0A;color:#E28C8C;font-family:sans-serif;font-size:13px;text-align:center;padding:20px;">'
+        + '<div>The app failed to load: ' + (e.message || "unknown error") + '</div>'
+        + '<div style="color:#9C9A94;">Try a hard refresh (Ctrl/Cmd+Shift+R). If it persists, share this message.</div></div>';
+    }
+  });
+</script>
 
 <script type="text/babel" data-presets="react">
 const { useState, useEffect, useCallback } = React;
@@ -94,9 +108,10 @@ function writeLS(key, value){
 }
 
 function waitForFirebase(){
-  return new Promise((resolve)=>{
+  return new Promise((resolve, reject)=>{
     if(window.__kfFirestore) return resolve(window.__kfFirestore);
-    window.addEventListener("kf-firebase-ready", ()=>resolve(window.__kfFirestore), { once:true });
+    const t = setTimeout(()=>reject(new Error("Timed out waiting for the database to load. Check your internet connection.")), 10000);
+    window.addEventListener("kf-firebase-ready", ()=>{ clearTimeout(t); resolve(window.__kfFirestore); }, { once:true });
   });
 }
 async function getCloudDoc(name){
